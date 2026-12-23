@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="robots" content="noindex">
+<title>Retro Adventure</title>
+<style>
+html, body { margin: 0; height: 100%; background: #140c1c; color: #7fe8f0; font: 18px ui-monospace, Menlo, Consolas, monospace; overflow: hidden; }
+canvas { display: block; outline: none; image-rendering: pixelated; }
+#gate { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 16px; text-align: center; background: radial-gradient(#33245e, #140c1c 70%); }
+h1 { margin: 0; color: #ff62b4; text-shadow: 0 0 18px #ff62b4; letter-spacing: 3px; }
+p { margin: 0; max-width: 34em; }
+form { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+input, button { font: inherit; padding: 10px 14px; border: 2px solid #3fc6d8; background: #20163c; color: #fff; }
+button { border-color: #ffc848; background: #ffc848; color: #20163c; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+#message { min-height: 1.5em; color: #ffc848; }
+.small { font-size: 14px; color: #b0a0d8; }
+</style>
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="gate">
+	<h1>REWIND CITY VIDEO</h1>
+	<p>Members only. Please show your card.</p>
+	<form id="form">
+		<input id="password" type="password" aria-label="Password" placeholder="Password" autocomplete="current-password" autofocus required>
+		<button id="enter">Enter</button>
+	</form>
+	<p id="message" role="status"></p>
+	<p class="small">Left click: walk and use. Right click: look. You need a mouse and a keyboard. No sound yet.</p>
+</div>
+<script src="index.js"></script>
+<script>
+const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":79080,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const engine = new Engine(config);
+const byId = (id) => document.getElementById(id);
+const say = (text) => { byId('message').textContent = text; };
+const missing = Engine.getMissingFeatures({ threads: false });
+let locked;
+
+async function download() {
+	const response = await fetch('game.enc');
+	if (!response.ok) throw new Error('The game could not be downloaded (' + response.status + ').');
+	return new Uint8Array(await response.arrayBuffer());
+}
+
+// game.enc: 16 bytes of salt, 12 bytes of IV, then AES-GCM. See tools/web/encrypt.mjs.
+async function unlock(data, password) {
+	const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+	const key = await crypto.subtle.deriveKey(
+		{ name: 'PBKDF2', hash: 'SHA-256', salt: data.slice(0, 16), iterations: 600000 },
+		material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+	return crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(16, 28) }, key, data.slice(28));
+}
+
+if (missing.length) {
+	say('This browser cannot run the game: ' + missing.join(' '));
+	byId('enter').disabled = true;
+}
+
+byId('form').addEventListener('submit', async (event) => {
+	event.preventDefault();
+	byId('enter').disabled = true;
+	try {
+		say('Checking your card...');
+		locked = locked || await download();
+		let pack;
+		try {
+			pack = await unlock(locked, byId('password').value.trim().toLowerCase());
+		} catch (error) {
+			say('INCORRECT. I HAVE TOLD THE OTHER COMPUTERS.');
+			byId('password').select();
+			byId('enter').disabled = false;
+			return;
+		}
+		say('Rewinding... (this takes a moment the first time)');
+		await engine.init(config.executable);
+		await engine.preloadFile(pack, 'game.pck');
+		await engine.start({ args: ['--main-pack', 'game.pck'] });
+		byId('gate').remove();
+		byId('canvas').focus();
+	} catch (error) {
+		console.error(error);
+		say(String(error.message || error));
+		byId('enter').disabled = false;
+	}
+});
+</script>
+</body>
+</html>
+
