@@ -16,8 +16,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; 
 #gate { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 16px; text-align: center; background: radial-gradient(#33245e, #140c1c 70%); }
 h1 { margin: 0; color: #ff62b4; text-shadow: 0 0 18px #ff62b4; letter-spacing: 3px; }
 p { margin: 0; max-width: 34em; }
-form { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-input, button { font: inherit; padding: 10px 14px; border: 2px solid #3fc6d8; background: #20163c; color: #fff; }
+button { font: inherit; padding: 10px 14px; border: 2px solid #3fc6d8; background: #20163c; color: #fff; }
 button { border-color: #ffc848; background: #ffc848; color: #20163c; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 #message { min-height: 1.5em; color: #ffc848; }
@@ -31,26 +30,25 @@ button:disabled { opacity: .5; cursor: default; }
 <canvas id="canvas" tabindex="0"></canvas>
 <div id="gate">
 	<h1>REWIND CITY VIDEO</h1>
-	<p>Members only. Please show your card.</p>
+	<p>Be kind. Come in.</p>
 	<form id="form">
-		<input id="password" type="password" aria-label="Password" placeholder="Password" autocomplete="current-password" autofocus required>
-		<button id="enter">Enter</button>
+		<button id="enter" autofocus>Enter</button>
 	</form>
 	<p id="message" role="status"></p>
 	<p class="small">Computer: left click to walk and use, right click to look.</p>
 	<p class="small">Phone: tap to walk and use, press and hold to look. Hold it sideways.</p>
-	<p class="small">Version 7d7b2a6</p>
+	<p class="small">Version 30c2408</p>
 </div>
 <div id="turn"><p>This film is in widescreen.<br>Please turn your phone sideways.</p></div>
 <script src="index.js"></script>
 <script>
-const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4004556,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4002088,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const engine = new Engine(config);
 const byId = (id) => document.getElementById(id);
 const say = (text) => { byId('message').textContent = text; };
-const VERSION = '7d7b2a6';
+const VERSION = '30c2408';
 const missing = Engine.getMissingFeatures({ threads: false });
-let locked;
+let pack;
 
 // Browsers may keep an old page for a while. Ask the server, and reload once if there is a newer one.
 (async () => {
@@ -98,18 +96,9 @@ async function fetchEngine() {
 }
 
 async function download() {
-	const response = await fetch('game.enc?' + VERSION);
+	const response = await fetch('index.pck?' + VERSION);
 	if (!response.ok) throw new Error('The game could not be downloaded (' + response.status + ').');
 	return new Uint8Array(await response.arrayBuffer());
-}
-
-// game.enc: 16 bytes of salt, 12 bytes of IV, then AES-GCM. See tools/web/encrypt.mjs.
-async function unlock(data, password) {
-	const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
-	const key = await crypto.subtle.deriveKey(
-		{ name: 'PBKDF2', hash: 'SHA-256', salt: data.slice(0, 16), iterations: 600000 },
-		material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-	return crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(16, 28) }, key, data.slice(28));
 }
 
 if (missing.length) {
@@ -121,18 +110,8 @@ byId('form').addEventListener('submit', async (event) => {
 	event.preventDefault();
 	byId('enter').disabled = true;
 	try {
-		say('Checking your card...');
-		locked = locked || await download();
-		let pack;
-		try {
-			pack = await unlock(locked, byId('password').value.trim().toLowerCase());
-		} catch (error) {
-			say('INCORRECT. I HAVE TOLD THE OTHER COMPUTERS.');
-			byId('password').select();
-			byId('enter').disabled = false;
-			return;
-		}
 		say('Rewinding... (this takes a moment the first time)');
+		pack = pack || await download();
 		await fetchEngine();
 		await engine.init(config.executable);
 		await engine.preloadFile(pack, 'game.pck');
