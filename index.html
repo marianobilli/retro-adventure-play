@@ -39,19 +39,66 @@ button:disabled { opacity: .5; cursor: default; }
 	<p id="message" role="status"></p>
 	<p class="small">Computer: left click to walk and use, right click to look.</p>
 	<p class="small">Phone: tap to walk and use, press and hold to look. Hold it sideways.</p>
+	<p class="small">Version 7fc14c1</p>
 </div>
 <div id="turn"><p>This film is in widescreen.<br>Please turn your phone sideways.</p></div>
 <script src="index.js"></script>
 <script>
-const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":84460,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1535400,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const engine = new Engine(config);
 const byId = (id) => document.getElementById(id);
 const say = (text) => { byId('message').textContent = text; };
+const VERSION = '7fc14c1';
 const missing = Engine.getMissingFeatures({ threads: false });
 let locked;
 
+// Browsers may keep an old page for a while. Ask the server, and reload once if there is a newer one.
+(async () => {
+	try {
+		const newest = (await (await fetch('version.txt', { cache: 'no-store' })).text()).trim();
+		if (newest !== VERSION && !location.search.includes(newest)) location.replace(location.pathname + '?' + newest);
+	} catch (error) {
+		console.info('No version check: ' + error.message);
+	}
+})();
+
+// Add ?debug to the address to see on a phone what the page receives.
+if (location.search === '?debug') {
+	const log = document.body.appendChild(document.createElement('pre'));
+	log.style.cssText = 'position:fixed;top:0;left:0;margin:0;z-index:9;pointer-events:none;font-size:11px;color:#fff;background:#000a';
+	const lines = [];
+	const add = (text) => { lines.push(text); log.textContent = [VERSION, ...lines.slice(-12)].join('\n'); };
+	add(navigator.userAgent);
+	for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+		addEventListener(type, (event) => { const touch = event.changedTouches[0]; add(`${type} ${touch.identifier} on ${event.target.id} at ${Math.round(touch.clientX)},${Math.round(touch.clientY)}`); }, true);
+	}
+	addEventListener('error', (event) => add('error ' + event.message));
+	addEventListener('unhandledrejection', (event) => add('rejected ' + event.reason));
+}
+
+// Godot waits forever when the engine download breaks off, so fetch it whole first, and try again if needed.
+async function fetchEngine() {
+	const name = config.executable + '.wasm';
+	for (let attempt = 1; ; attempt++) {
+		try {
+			const response = await fetch(name, attempt > 1 ? { cache: 'reload' } : {});
+			if (!response.ok) throw new Error('status ' + response.status);
+			const bytes = await response.arrayBuffer();
+			if (bytes.byteLength !== config.fileSizes[name]) throw new Error('incomplete');
+			const original = window.fetch;
+			window.fetch = (resource, options) => String(resource.url || resource).endsWith(name)
+				? Promise.resolve(new Response(bytes, { headers: { 'Content-Type': 'application/wasm' } }))
+				: original(resource, options);
+			return;
+		} catch (error) {
+			if (attempt === 4) throw new Error('The download keeps breaking off. Please try again on a better connection.');
+			say('The tape got stuck. Trying again...');
+		}
+	}
+}
+
 async function download() {
-	const response = await fetch('game.enc');
+	const response = await fetch('game.enc?' + VERSION);
 	if (!response.ok) throw new Error('The game could not be downloaded (' + response.status + ').');
 	return new Uint8Array(await response.arrayBuffer());
 }
@@ -86,6 +133,7 @@ byId('form').addEventListener('submit', async (event) => {
 			return;
 		}
 		say('Rewinding... (this takes a moment the first time)');
+		await fetchEngine();
 		await engine.init(config.executable);
 		await engine.preloadFile(pack, 'game.pck');
 		await engine.start({ args: ['--main-pack', 'game.pck'] });
