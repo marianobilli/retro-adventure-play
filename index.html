@@ -37,16 +37,16 @@ button:disabled { opacity: .5; cursor: default; }
 	<p id="message" role="status"></p>
 	<p class="small">Computer: left click to walk and use, right click to look.</p>
 	<p class="small">Phone: tap to walk and use, press and hold to look. Hold it sideways.</p>
-	<p class="small">Version 8ea7448</p>
+	<p class="small">Version dc0c6b9</p>
 </div>
 <div id="turn"><p>This film is in widescreen.<br>Please turn your phone sideways.</p></div>
 <script src="index.js"></script>
 <script>
-const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":5537532,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":5537424,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const engine = new Engine(config);
 const byId = (id) => document.getElementById(id);
 const say = (text) => { byId('message').textContent = text; };
-const VERSION = '8ea7448';
+const VERSION = 'dc0c6b9';
 const missing = Engine.getMissingFeatures({ threads: false });
 let pack;
 
